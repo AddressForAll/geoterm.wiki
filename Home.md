@@ -68,3 +68,47 @@ CREATE or replace FUNCTION optim.vianame_insert(
 $f$ language SQL;
 -- ex. select optim.vianame_insert(jtags->>'name') from osm_road where jtags?'name';
 ```
+
+## Cargas Enio
+```sql
+
+CREATE VIEW br_pr_patobranco.v_endereco AS -- mais importante
+  SELECT n_lt.gid,
+    n_lt.geom,
+    n_lt.quadra,
+    n_lt.lote,
+    e.logradouro,
+    e.num_pred
+   FROM br_pr_patobranco.v_num_lote n_lt
+     JOIN br_pr_patobranco.endereco e ON n_lt.chave = ((e.num_quadra::text || '_'::text) || e.num_lote::text)
+;
+CREATE VIEW br_pr_patobranco.v_num_lote 
+  SELECT n_lt.gid,
+    n_lt.geom,
+    n_lt.text AS lote,
+    v_qd.quadra,
+    ((v_qd.quadra::text || '_'::text) || 0) || n_lt.text::text AS chave
+   FROM br_pr_patobranco.num_lote n_lt
+     JOIN br_pr_patobranco.v_quadra v_qd ON st_intersects(n_lt.geom, v_qd.geom)
+;
+CREATE VIEW br_pr_patobranco.v_quadra AS
+  SELECT qd.gid,
+    qd.geom,
+    n_qd.quadra
+   FROM br_pr_patobranco.quadras qd
+     JOIN br_pr_patobranco.v_num_quadra n_qd ON qd.gid = n_qd.qd_gid
+;
+---------------------
+
+CREATE EXTENSION unaccent;
+
+CREATE TABLE optim.term(
+   id serial           NOT NULL PRIMARY KEY,
+   term  text          NOT NULL,
+    -- term_asc, term_metaphone, etc.
+   ns int not null default 1,   -- namespace. 1= logradouro_name, 2=prefixo de logrdouro.
+   kx_parts int, -- array_upper(regexp_split_to_array(term,' '),1)
+   info jsonb
+   ,UNIQUE(ns,term)
+);
+```
