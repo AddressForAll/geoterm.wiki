@@ -66,12 +66,14 @@ CREATE or replace FUNCTION optim.vianame_insert(
      ON CONFLICT DO NOTHING
      RETURNING tprefix_id
 $f$ language SQL;
--- ex. select optim.vianame_insert(jtags->>'name') from osm_road where jtags?'name';
+-- ex. select optim.vianame_insert(x) FROM (SELECT DISTINCT jtags->>'name' AS x from osm_road where jtags?'name') t;
 ```
+
+select optim.vianame_insert(x) FROM (select distinct logradouro as x from lix) t;
+-- select * from tlib.n2c_tab('travessa',1); -- tem TV mas não tv. .. ver sinônimos de travessa c2ns
 
 ## Cargas Enio
 ```sql
-
 CREATE VIEW br_pr_patobranco.v_endereco AS -- mais importante
   SELECT n_lt.gid,
     n_lt.geom,
