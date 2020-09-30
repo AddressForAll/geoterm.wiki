@@ -18,9 +18,8 @@ SELECT tstore.upsert("viaNamePrefix-abv",4,null,is_pref, (select id from tlib.n2
 drop table lixo;
 ```
 
-## Tabelas novas
+## Vianame
 ```sql
-
 CREATE TABLE optim.vianame(
    id serial           NOT NULL PRIMARY KEY,
    tprefix_id int      NOT NULL REFERENCES optim.term(id), -- rua, avenida, etc.
@@ -28,18 +27,19 @@ CREATE TABLE optim.vianame(
    is_current boolean  NOT NULL DEFAULT true
    ,UNIQUE(tprefix_id,tname_id)
 );
-
-select * 
-from optim.vianame v
-     INNER JOIN optim.term t1 ON v.tprefix_id=t1.id
-     INNER JOIN optim.term t2 ON v.tname_id=t2.id   
+CREATE VIEW optim.vw01_vianame AS
+  select v.*, t1.term||' '||t2.term as via_name
+  from optim.vianame v
+     INNER JOIN tstore.term t1 ON v.tprefix_id=t1.id
+     INNER JOIN tstore.term t2 ON v.tname_id=t2.id
 ;
-
+---
 CREATE or replace FUNCTION tlib.n2c_check(p_term text, p_ns int) RETURNS int AS $f$
   select id from tlib.n2c_tab(p_term,p_ns)
 $f$ language SQL immutable;
 
 CREATE or replace FUNCTION optim.vianame_insert(
+  -- falta inser-array para lotes
   p_name text, -- nome completo da via
   p_is_current boolean DEFAULT true
 ) RETURNS int AS $f$
@@ -62,6 +62,9 @@ CREATE or replace FUNCTION optim.vianame_insert(
      INSERT INTO optim.vianame (tprefix_id, tname_id, is_current) 
         SELECT prefix_id, sufix_id, p_is_current
         FROM afixes
-        RETURNING tprefix_id
+        WHERE prefix_id IS NOT NULL AND sufix_id IS NOT NULL
+     ON CONFLICT DO NOTHING
+     RETURNING tprefix_id
 $f$ language SQL;
+-- ex. select optim.vianame_insert(jtags->>'name') from osm_road where jtags?'name';
 ```
