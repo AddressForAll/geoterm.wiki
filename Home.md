@@ -10,12 +10,75 @@ nscount | nsid |       label       |                  description               
 3 |    4 | vianameprefix-abv | Abreviação de prefixo de nome de via          | pt   | f       |           | portuguese |       | 2020-09-30
 
 ```sql
+CREATE or replace FUNCTION tlib.n2c_check(p_term text, p_ns int) RETURNS int AS $wrap$
+  select id from tlib.n2c_tab(p_term,p_ns)
+$wrap$ language SQL immutable;
+
+CREATE or replace FUNCTION tstore.upsert_normalize(
+  p_name text, p_ns integer, p_info jsonb DEFAULT NULL, p_iscanonic boolean DEFAULT false,
+  p_fkcanonic integer DEFAULT NULL, p_issuspect boolean DEFAULT false,
+  p_iscult boolean DEFAULT NULL, p_ref integer DEFAULT NULL
+) RETURNS int AS $wrap$
+  SELECT tstore.upsert( tlib.normalizeterm($1), $2, $3, $4, $5, $6, $7, $8 )
+$wrap$ language SQL;
+
+CREATE or replace FUNCTION optim.vianame_insert(
+  -- falta inser-array para lotes
+  p_name text, -- nome completo da via
+  p_is_current boolean DEFAULT true
+) RETURNS int AS $f$
+  WITH afixes AS (
+    SELECT aa[2] as prefix_id,  CASE WHEN aa[2] is not null THEN 
+        tstore.upsert( array_to_string(p[aa[1]+1:],' '), 2 ) 
+        ELSE NULL END as sufix_id
+    FROM (
+     SELECT p, CASE
+       -- not elegant code but supposing compiler optimization (otherwise better is pgPLSQL)
+       WHEN tlib.n2c_check(array_to_string(p[1:3],' '),1) is not null THEN array[3, tlib.n2c_check(array_to_string(p[1:3],' '),1) ]
+       WHEN tlib.n2c_check(p[1]||' '||p[2],1)  is not null THEN array[2, tlib.n2c_check(p[1]||' '||p[2],1)]
+       WHEN tlib.n2c_check(p[1],1)  is not null THEN array[1, tlib.n2c_check(p[1],1)]
+       WHEN tlib.n2c_check(p[1],3)   is not null THEN array[1, tlib.n2c_check(p[1],3)]
+       ELSE null
+       END AS aa
+     FROM (SELECT regexp_split_to_array(tlib.normalizeterm(p_name),'\s+')) t1(p) -- or lower(unaccent(trim(p_name)))
+    ) t2
+  )  -- ,ins1 AS (
+     INSERT INTO optim.vianame (tprefix_id, tname_id, is_current) 
+        SELECT prefix_id, sufix_id, p_is_current
+        FROM afixes
+        WHERE prefix_id IS NOT NULL AND sufix_id IS NOT NULL
+     ON CONFLICT DO NOTHING
+     RETURNING tprefix_id
+$f$ language SQL;
+-- ex. select optim.vianame_insert(x) FROM (SELECT DISTINCT jtags->>'name' AS x from osm_road where jtags?'name') t;
+
 insert into tstore.source (name) values('addressforall'); -- supposing id=1
+
 create table lixo (viaNamePrefix text,"viaNamePrefix-abv" text, is_pref boolean);
 COPY lixo FROM '/tmp/pg_io/nsPair-viaNamePrefix.csv' CSV HEADER;
-SELECT tstore.upsert(vianameprefix,1,null,true,null,false,true,1) as is_ok FROM ( SELECT distinct vianameprefix  FROM LIXO order by 1) t;
-SELECT tstore.upsert("viaNamePrefix-abv",4,null,is_pref, (select id from tlib.n2c_tab(lixo.vianameprefix,1)) ,false,true,1) as is_ok FROM lixo;
-drop table lixo;
+-- SELECT tlib.normalizeterm("viaNamePrefix-abv") abv, tlib.normalizeterm(vianameprefix) FROM lixo;
+
+SELECT tstore.upsert_normalize(vianameprefix,1,null,true,null,false,true,1) as is_ok
+FROM ( SELECT distinct vianameprefix  FROM LIXO order by 1) t;
+
+SELECT tstore.upsert_normalize(
+   "viaNamePrefix-abv",4,null, false, tlib.n2c_check(tlib.normalizeterm(vianameprefix),1), not(is_pref), is_pref, 1
+  ) as is_ok
+FROM lixo where "viaNamePrefix-abv">'';
+
+update tstore.term set fk_ns=1 where fk_ns=4 AND term in ('rodo anel','vicinal');
+
+SELECT tstore.upsert_normalize(
+   trim(term,'.'),4,null, false, fk_canonic, is_suspect, is_cult, 1
+  ) as is_ok
+FROM (select * from tstore.term where fk_ns=4 and trim(term,'.')=replace(term,'.','') order by term) t;
+
+SELECT tstore.upsert_normalize(
+   unaccent(term),1,null, false, id, is_suspect, false, 1
+  ) as is_ok
+FROM (select * from tstore.term where fk_ns=1 and unaccent(term)!=term order by term) t;
+
+DROP table lixo;
 ```
 
 ## Vianame
