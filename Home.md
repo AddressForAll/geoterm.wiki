@@ -1,7 +1,7 @@
 parece que no README onde temos term_lib seria tlib.
 
 ## Montagem dos prefixos e abreviações de prefixo
-Temos as seguintes definições padronizadas de *namespaces*:
+Usando o `sh make.sh` para a base DL03.  Temos as seguintes definições padronizadas de *namespaces*:
 
 nscount | nsid |       label       |                  description                  | lang | is_base | fk_partof | kx_regconf | jinfo |  created
 ---------|------|-------------------|-----------------------------------------------|------|---------|-----------|------------|-------|------------
@@ -10,18 +10,6 @@ nscount | nsid |       label       |                  description               
 3 |    4 | vianameprefix-abv | Abreviação de prefixo de nome de via          | pt   | f       |           | portuguese |       | 2020-09-30
 
 ```sql
-CREATE or replace FUNCTION tlib.n2c_check(p_term text, p_ns int) RETURNS int AS $wrap$
-  select id from tlib.n2c_tab(p_term,p_ns)
-$wrap$ language SQL immutable;
-
-CREATE or replace FUNCTION tstore.upsert_normalize(
-  p_name text, p_ns integer, p_info jsonb DEFAULT NULL, p_iscanonic boolean DEFAULT false,
-  p_fkcanonic integer DEFAULT NULL, p_issuspect boolean DEFAULT false,
-  p_iscult boolean DEFAULT NULL, p_ref integer DEFAULT NULL
-) RETURNS int AS $wrap$
-  SELECT tstore.upsert( tlib.normalizeterm($1), $2, $3, $4, $5, $6, $7, $8 )
-$wrap$ language SQL;
-
 CREATE or replace FUNCTION optim.vianame_insert(
   -- falta inser-array para lotes
   p_name text, -- nome completo da via
@@ -51,36 +39,7 @@ CREATE or replace FUNCTION optim.vianame_insert(
      RETURNING tprefix_id
 $f$ language SQL;
 -- ex. select optim.vianame_insert(x) FROM (SELECT DISTINCT jtags->>'name' AS x from osm_road where jtags?'name') t;
-
-insert into tstore.source (name) values('addressforall'); -- supposing id=1
-
-create table lixo (viaNamePrefix text,"viaNamePrefix-abv" text, is_pref boolean);
-COPY lixo FROM '/tmp/pg_io/nsPair-viaNamePrefix.csv' CSV HEADER;
--- SELECT tlib.normalizeterm("viaNamePrefix-abv") abv, tlib.normalizeterm(vianameprefix) FROM lixo;
-
-SELECT tstore.upsert_normalize(vianameprefix,1,null,true,null,false,true,1) as is_ok
-FROM ( SELECT distinct vianameprefix  FROM LIXO order by 1) t;
-
-SELECT tstore.upsert_normalize(
-   "viaNamePrefix-abv",4,null, false, tlib.n2c_check(tlib.normalizeterm(vianameprefix),1), not(is_pref), is_pref, 1
-  ) as is_ok
-FROM lixo where "viaNamePrefix-abv">'';
-
-update tstore.term set fk_ns=1 where fk_ns=4 AND term in ('rodo anel','vicinal');
-
-SELECT tstore.upsert_normalize(
-   trim(term,'.'),4,null, false, fk_canonic, is_suspect, is_cult, 1
-  ) as is_ok
-FROM (select * from tstore.term where fk_ns=4 and trim(term,'.')=replace(term,'.','') order by term) t;
-
-SELECT tstore.upsert_normalize(
-   unaccent(term),1,null, false, id, is_suspect, false, 1
-  ) as is_ok
-FROM (select * from tstore.term where fk_ns=1 and unaccent(term)!=term order by term) t;
-
-DROP table lixo;
 ```
-
 ## Vianame
 ```sql
 CREATE TABLE optim.vianame(
@@ -97,18 +56,14 @@ CREATE VIEW optim.vw01_vianame AS
      INNER JOIN tstore.term t2 ON v.tname_id=t2.id
 ;
 ---
-CREATE or replace FUNCTION tlib.n2c_check(p_term text, p_ns int) RETURNS int AS $f$
-  select id from tlib.n2c_tab(p_term,p_ns)
-$f$ language SQL immutable;
-
 CREATE or replace FUNCTION optim.vianame_insert(
-  -- falta inser-array para lotes
+  -- falta insert-array para conjuntos
   p_name text, -- nome completo da via
   p_is_current boolean DEFAULT true
 ) RETURNS int AS $f$
   WITH afixes AS (
     SELECT aa[2] as prefix_id,  CASE WHEN aa[2] is not null THEN 
-        tstore.upsert( array_to_string(p[aa[1]+1:],' '), 2 ) 
+        COALESCE(  tstore.upsert( array_to_string(p[aa[1]+1:],' '), 2 ),    tlib.n2c_check(array_to_string(p[aa[1]+1:],' '),2) ) 
         ELSE NULL END as sufix_id
     FROM (
      SELECT p, CASE
@@ -116,7 +71,7 @@ CREATE or replace FUNCTION optim.vianame_insert(
        WHEN tlib.n2c_check(array_to_string(p[1:3],' '),1) is not null THEN array[3, tlib.n2c_check(array_to_string(p[1:3],' '),1) ]
        WHEN tlib.n2c_check(p[1]||' '||p[2],1)  is not null THEN array[2, tlib.n2c_check(p[1]||' '||p[2],1)]
        WHEN tlib.n2c_check(p[1],1)  is not null THEN array[1, tlib.n2c_check(p[1],1)]
-       WHEN tlib.n2c_check(p[1],3)   is not null THEN array[1, tlib.n2c_check(p[1],3)]
+       WHEN tlib.n2c_check(p[1],4)  is not null THEN array[1, tlib.n2c_check(p[1],4)]
        ELSE null
        END AS aa
      FROM (SELECT regexp_split_to_array(tlib.normalizeterm(p_name),'\s+')) t1(p) -- or lower(unaccent(trim(p_name)))
@@ -130,12 +85,18 @@ CREATE or replace FUNCTION optim.vianame_insert(
      RETURNING tprefix_id
 $f$ language SQL;
 -- ex. select optim.vianame_insert(x) FROM (SELECT DISTINCT jtags->>'name' AS x from osm_road where jtags?'name') t;
+-- ex. select optim.vianame_insert(x) FROM (select distinct logradouro as x from lix order by 1) t;
 ```
 
-select optim.vianame_insert(x) FROM (select distinct logradouro as x from lix) t;
--- select * from tlib.n2c_tab('travessa',1); -- tem TV mas não tv. .. ver sinônimos de travessa c2ns
-
 ## Cargas Enio
+
+osm_id | parent_abbrev |     name     | jurisd_local_id
+--------|--------------|--------------|-----------------
+242397 | RS            | Porto Alegre |         4314902
+ 297599 | PR            | Pato Branco  |         4118501
+ 298426 | SP            | Cabreúva     |         3508405
+
+
 ```sql
 CREATE VIEW br_pr_patobranco.v_endereco AS -- mais importante
   SELECT n_lt.gid,
@@ -164,16 +125,29 @@ CREATE VIEW br_pr_patobranco.v_quadra AS
      JOIN br_pr_patobranco.v_num_quadra n_qd ON qd.gid = n_qd.qd_gid
 ;
 ---------------------
-
-CREATE EXTENSION unaccent;
-
-CREATE TABLE optim.term(
-   id serial           NOT NULL PRIMARY KEY,
-   term  text          NOT NULL,
-    -- term_asc, term_metaphone, etc.
-   ns int not null default 1,   -- namespace. 1= logradouro_name, 2=prefixo de logrdouro.
-   kx_parts int, -- array_upper(regexp_split_to_array(term,' '),1)
-   info jsonb
-   ,UNIQUE(ns,term)
-);
+-- lix contem br_pr_patobranco.v_endereco
+select optim.vianame_insert(x) FROM (select distinct logradouro as x from lix order by 1) t; -- ok
+-- SELECT DISTINCT jtags->>'name' AS x FROM osm_road WHERE jurisdiction_osm_id=297599 AND jtags?'name';
+-- SELECT tstore.upsert_normalize('Perimetral',1,null,true,null,false,true,1) as is_ok;
+select optim.vianame_insert(x) FROM (SELECT DISTINCT jtags->>'name' AS x FROM osm_road WHERE jurisdiction_osm_id=297599 AND jtags?'name') t;
 ```
+## Canonizando
+A canonização pode ocorrer posteriormente ao registro da rua, e pode ser de dois tipos:
+
+* canonização terminológica: por exemplo formas acentuada e sem acento.<br/> neste caso a resolução é feita na base terminológica, e o ID precisa ser modificado no registro de via.
+
+* canonização específica: por exemplo nomes abreviados "João M. Silva" pode ser "João Maria Silva" numa cidade e  "João Merlin Silva" na outra. <br/> Neste caso a entrada do sinônimo é dada em `optim.vianame_synonym`  e o dado original de `optim.vianame` modificado.
+
+O correto é canonizar sinônimos depois de registrada a via, ou seja, é o algoritmo mais complexo... Por hora avaliemos apenas a canonização terminológica a priori:
+
+```sql
+create view tstore.vw_ns2term_pair_accent AS
+ select t1.id id1, t1.fk_canonic canonic1, t1.term term1, t2.term term2, t2.id id2, t2.fk_canonic canonic2
+ from tstore.term t1, tstore.term t2
+ where t1.fk_ns=2 AND t2.fk_ns=2
+      AND t1.id>t2.id
+      AND unaccent(t1.term)=unaccent(t2.term) AND t1.term!=t2.term AND t1.fk_canonic is null and t2.fk_canonic is null
+ order by t1.term, t2.term
+;
+-- copy (select * from tstore.vw_ns2term_pair_accent) to '/tmp/nomesAcent.csv' CSV HEADER;
+
