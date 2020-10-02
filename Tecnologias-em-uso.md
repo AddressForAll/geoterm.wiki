@@ -1,4 +1,4 @@
-Resumo das principais tecnologias utilizadas no GeoTerm, de certa forma justificando o não-uso de elefantes "caixa preta" como o Elastic Search.
+Resumo das principais tecnologias utilizadas no GeoTerm, de certa forma justificando o não-uso de elefantes "caixa preta" como o [ElasticSearch](https://en.wikipedia.org/wiki/Elasticsearch) ou o [Apache Solr](https://en.wikipedia.org/wiki/Apache_Solr).
 
 ## Normalização textual
 Nomes próprios bem controlados podem ter caixa alta e caixa baixa gerados automaticamente, distinguindo-se preposições e mesmo abreviações. O registro do termo portanto pode se limitar ao registro da *string* em sua forma mais simples, toda em caixa baixa e com apenas um espaço como separador nos termos compostos. A função `tlib.normalize()` executa essa normalização, preservando acentos. As formas canônicas são acentuadas, o não-acentuado é tratado como sinônimo.
