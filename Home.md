@@ -9,37 +9,6 @@ nscount | nsid |       label       |                  description               
 2 |    2 | vianame           | Nome de via sem prefixo e por extenso         | pt   | t       |           | portuguese |       | 2020-09-30
 3 |    4 | vianameprefix-abv | Abreviação de prefixo de nome de via          | pt   | f       |           | portuguese |       | 2020-09-30
 
-```sql
-CREATE or replace FUNCTION optim.vianame_insert(
-  -- falta inser-array para lotes
-  p_name text, -- nome completo da via
-  p_is_current boolean DEFAULT true
-) RETURNS int AS $f$
-  WITH afixes AS (
-    SELECT aa[2] as prefix_id,  CASE WHEN aa[2] is not null THEN 
-        tstore.upsert( array_to_string(p[aa[1]+1:],' '), 2 ) 
-        ELSE NULL END as sufix_id
-    FROM (
-     SELECT p, CASE
-       -- not elegant code but supposing compiler optimization (otherwise better is pgPLSQL)
-       WHEN tlib.n2c_check(array_to_string(p[1:3],' '),1) is not null THEN array[3, tlib.n2c_check(array_to_string(p[1:3],' '),1) ]
-       WHEN tlib.n2c_check(p[1]||' '||p[2],1)  is not null THEN array[2, tlib.n2c_check(p[1]||' '||p[2],1)]
-       WHEN tlib.n2c_check(p[1],1)  is not null THEN array[1, tlib.n2c_check(p[1],1)]
-       WHEN tlib.n2c_check(p[1],3)   is not null THEN array[1, tlib.n2c_check(p[1],3)]
-       ELSE null
-       END AS aa
-     FROM (SELECT regexp_split_to_array(tlib.normalizeterm(p_name),'\s+')) t1(p) -- or lower(unaccent(trim(p_name)))
-    ) t2
-  )  -- ,ins1 AS (
-     INSERT INTO optim.vianame (tprefix_id, tname_id, is_current) 
-        SELECT prefix_id, sufix_id, p_is_current
-        FROM afixes
-        WHERE prefix_id IS NOT NULL AND sufix_id IS NOT NULL
-     ON CONFLICT DO NOTHING
-     RETURNING tprefix_id
-$f$ language SQL;
--- ex. select optim.vianame_insert(x) FROM (SELECT DISTINCT jtags->>'name' AS x from osm_road where jtags?'name') t;
-```
 ## Vianame
 ```sql
 CREATE TABLE optim.vianame(
@@ -59,11 +28,15 @@ CREATE VIEW optim.vw01_vianame AS
 CREATE or replace FUNCTION optim.vianame_insert(
   -- falta insert-array para conjuntos
   p_name text, -- nome completo da via
+  p_source int DEFAULT NULL,
   p_is_current boolean DEFAULT true
 ) RETURNS int AS $f$
   WITH afixes AS (
-    SELECT aa[2] as prefix_id,  CASE WHEN aa[2] is not null THEN 
-        COALESCE(  tstore.upsert( array_to_string(p[aa[1]+1:],' '), 2 ),    tlib.n2c_check(array_to_string(p[aa[1]+1:],' '),2) ) 
+    SELECT aa[2] as prefix_id,  CASE 
+        WHEN aa[2] is not null THEN COALESCE(
+            tstore.upsert( array_to_string(p[aa[1]+1:],' '), 2,null,false,null,false,null,p_source),
+            tlib.n2c_check(array_to_string(p[aa[1]+1:],' '),2)
+        ) 
         ELSE NULL END as sufix_id
     FROM (
      SELECT p, CASE
@@ -84,8 +57,8 @@ CREATE or replace FUNCTION optim.vianame_insert(
      ON CONFLICT DO NOTHING
      RETURNING tprefix_id
 $f$ language SQL;
--- ex. select optim.vianame_insert(x) FROM (SELECT DISTINCT jtags->>'name' AS x from osm_road where jtags?'name') t;
--- ex. select optim.vianame_insert(x) FROM (select distinct logradouro as x from lix order by 1) t;
+-- ex. select optim.vianame_insert(x,2) FROM (SELECT DISTINCT jtags->>'name' AS x from osm_road where jtags?'name') t;
+-- ex. select optim.vianame_insert(x,3) FROM (select distinct logradouro as x from lix order by 1) t;
 ```
 
 ## Cargas Enio
@@ -125,11 +98,16 @@ CREATE VIEW br_pr_patobranco.v_quadra AS
      JOIN br_pr_patobranco.v_num_quadra n_qd ON qd.gid = n_qd.qd_gid
 ;
 ---------------------
+-- SOURCE  =
+--  1 | addressforall     |       | 2020-10-01
+--  3 | osm2020-09        |       | 2020-10-01
+--  4 | pref. pato branco |       | 2020-10-01
+
 -- lix contem br_pr_patobranco.v_endereco
-select optim.vianame_insert(x) FROM (select distinct logradouro as x from lix order by 1) t; -- ok
+select optim.vianame_insert(x,4) FROM (select distinct logradouro as x from lix order by 1) t; -- ok
 -- SELECT DISTINCT jtags->>'name' AS x FROM osm_road WHERE jurisdiction_osm_id=297599 AND jtags?'name';
 -- SELECT tstore.upsert_normalize('Perimetral',1,null,true,null,false,true,1) as is_ok;
-select optim.vianame_insert(x) FROM (SELECT DISTINCT jtags->>'name' AS x FROM osm_road WHERE jurisdiction_osm_id=297599 AND jtags?'name') t;
+select optim.vianame_insert(x,3) FROM (SELECT DISTINCT jtags->>'name' AS x FROM osm_road WHERE jurisdiction_osm_id=297599 AND jtags?'name') t;
 ```
 ## Canonizando
 A canonização pode ocorrer posteriormente ao registro da rua, e pode ser de dois tipos:
@@ -141,13 +119,47 @@ A canonização pode ocorrer posteriormente ao registro da rua, e pode ser de do
 O correto é canonizar sinônimos depois de registrada a via, ou seja, é o algoritmo mais complexo... Por hora avaliemos apenas a canonização terminológica a priori:
 
 ```sql
+drop view tstore.vw_ns2term_pair_accent ;
 create view tstore.vw_ns2term_pair_accent AS
- select t1.id id1, t1.fk_canonic canonic1, t1.term term1, t2.term term2, t2.id id2, t2.fk_canonic canonic2
+ select t1.id id1, t1.fk_canonic canonic1, unaccent(t1.term)=t1.term AS is_not_accented1,
+        t1.term term1, t2.term term2, t2.id id2, t2.fk_canonic canonic2
  from tstore.term t1, tstore.term t2
  where t1.fk_ns=2 AND t2.fk_ns=2
-      AND t1.id>t2.id
-      AND unaccent(t1.term)=unaccent(t2.term) AND t1.term!=t2.term AND t1.fk_canonic is null and t2.fk_canonic is null
+      AND t1.id>t2.id -- so t1.term!=t2.term
+      AND t1.fk_canonic is null and t2.fk_canonic is null
+      AND unaccent(t1.term)=unaccent(t2.term)  
  order by t1.term, t2.term
 ;
+
 -- copy (select * from tstore.vw_ns2term_pair_accent) to '/tmp/nomesAcent.csv' CSV HEADER;
+UPDATE tstore.term
+SET is_canonic=true
+FROM tstore.vw_ns2term_pair_accent a
+WHERE term.fk_ns=2 
+      AND ((a.is_not_accented1 AND a.id2=term.id) OR (NOT(a.is_not_accented1) AND a.id1=term.id))
+; -- 117
+UPDATE tstore.term
+SET fk_canonic= CASE WHEN a.is_not_accented1  THEN a.id2 ELSE a.id1 END
+FROM tstore.vw_ns2term_pair_accent a
+WHERE term.fk_ns=2 AND is_canonic=false
+      AND ((a.is_not_accented1 AND a.id1=term.id) OR (NOT(a.is_not_accented1) AND a.id2=term.id))
+; -- 117
+
+-----
+drop view tstore.vw_ns2term_pair_metaphone;
+create view tstore.vw_ns2term_pair_metaphone AS
+ select t1.id id1, t1.fk_source[1] src1, t1.fk_canonic canonic1, unaccent(t1.term)=t1.term AS is_not_accented1,
+        t1.term term1, t2.term term2, t2.id id2, t2.fk_canonic canonic2, t2.fk_source[1] src2, length(t1.kx_metaphone)
+ from tstore.term t1, tstore.term t2
+ where t1.fk_ns=2 AND t2.fk_ns=2
+      AND t1.id>t2.id -- so t1.term!=t2.term
+      AND t1.fk_canonic is null and t2.fk_canonic is null
+      AND t1.kx_metaphone=t2.kx_metaphone
+      AND length(t1.kx_metaphone) > 2
+ order by length(t1.kx_metaphone), t1.term, t2.term
+;
+-- copy (select * from tstore.vw_ns2term_pair_metaphone) to '/tmp/nomesMetaphone.csv' CSV HEADER;
+
+```
+
 
