@@ -92,13 +92,16 @@ CREATE VIEW br_pr_patobranco.v_quadra AS
 --  1 | addressforall     |       | 2020-10-01
 --  3 | osm2020-09        |       | 2020-10-01
 --  4 | pref. pato branco |       | 2020-10-01
+--  6 | pref. porto alegre |       | 2020-10-02
 
 -- lix contem br_pr_patobranco.v_endereco
 select optim.vianame_insert(x,4) FROM (select distinct logradouro as x from lix order by 1) t; -- ok
-select optim.vianame_insert(x,6) FROM (select distinct concat(cdidecat, ' ', nmidepre, ' ', nmidelog)  as x from lix_poa order by 1) t;
 -- SELECT DISTINCT jtags->>'name' AS x FROM osm_road WHERE jurisdiction_osm_id=297599 AND jtags?'name';
 -- SELECT tstore.upsert_normalize('Perimetral',1,null,true,null,false,true,1) as is_ok;
 select optim.vianame_insert(x,3) FROM (SELECT DISTINCT jtags->>'name' AS x FROM osm_road WHERE jurisdiction_osm_id=297599 AND jtags?'name') t;
+
+select optim.vianame_insert(x,6) FROM (select distinct concat(cdidecat, ' ', nmidepre, ' ', nmidelog)  as x from lix_poa order by 1) t;
+select optim.vianame_insert(x,3) FROM (SELECT DISTINCT jtags->>'name' AS x FROM osm_road WHERE jurisdiction_osm_id=242397 AND jtags?'name') t;
 ```
 ## Canonizando
 A canonização pode ocorrer posteriormente ao registro da rua, e pode ser de dois tipos:
@@ -135,6 +138,7 @@ FROM tstore.vw_ns2term_pair_accent a
 WHERE term.fk_ns=2 AND is_canonic=false
       AND ((a.is_not_accented1 AND a.id1=term.id) OR (NOT(a.is_not_accented1) AND a.id2=term.id))
 ; -- 117
+--- QUANDO dois possuem acento, ver abaixo
 
 -----
 drop view tstore.vw_ns2term_pair_metaphone;
@@ -150,7 +154,28 @@ create view tstore.vw_ns2term_pair_metaphone AS
  order by length(t1.kx_metaphone), t1.term, t2.term
 ;
 -- copy (select * from tstore.vw_ns2term_pair_metaphone) to '/tmp/nomesMetaphone.csv' CSV HEADER;
-
 ```
 
+Quando dois itens possuem acento, por exemplo o resíduo da consulta `tstore.vw_ns2term_pair_accent`:
 
+id1  | canonic1 | is_not_accented1 |          term1          |          term2          |  id2  | canonic2
+-------|----------|-----------------|-------------------------|----------------------|-------|----------
+14266 |          | f                | padre joão batista réus | padre joão batista reus | 14265 |
+ 14547 |          | f                | sepé tiarajú            | sepé tiaraju            | 14546 |
+
+É preciso fazer as correções locais (eleger o melhor ou criar um terceiro correto) e depois propagar por outros.
+Neste caso ambos na coluna term1 serão canônicos.
+```sql
+UPDATE tstore.term SET is_canonic=true
+FROM tstore.vw_ns2term_pair_accent a
+WHERE term.fk_ns=2  AND id IN (14266 , 14547 );
+
+UPDATE tstore.term SET is_canonic=false, fk_canonic=14266 WHERE id=14265;
+UPDATE tstore.term SET is_canonic=false, fk_canonic=14547 WHERE id=14546;
+-- SELECT id, term, fk_canonic from tstore.term WHERE fk_canonic IN ( 14265,14546);
+--  9964 | padre joao batista reus |      14265
+-- 10735 | sepe tiaraju            |      14546
+
+UPDATE tstore.term SET is_canonic=false, fk_canonic=14266 WHERE id=9964 ;
+UPDATE tstore.term SET is_canonic=false, fk_canonic=14547 WHERE id=10735 ;
+```
