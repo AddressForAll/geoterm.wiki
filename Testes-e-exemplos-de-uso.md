@@ -179,3 +179,34 @@ UPDATE tstore.term SET is_canonic=false, fk_canonic=14547 WHERE id=14546;
 UPDATE tstore.term SET is_canonic=false, fk_canonic=14266 WHERE id=9964 ;
 UPDATE tstore.term SET is_canonic=false, fk_canonic=14547 WHERE id=10735 ;
 ```
+
+## Abreviações residuais de POA
+```
+BC=beco
+BV=boulevard
+CA=cais
+CICL=ciclovia
+CN=?
+DIR=diretriz (vias planejadas)
+ESP=esplanada
+GAL=galeria
+I=ilha
+JAR=jardim
+LAGO=lago
+LE=limite (está bagunçado, representa alguns perímetros de grandes propriedadaes)
+LG=largo
+MER=mercado
+PCA=praça
+PRQ=parque
+PSL=passarela
+RIO=rio
+RP=rua particular (aparece em becos de favelas e ruelas de peq. condomínios)
+RTL=rótula
+TERM=terminal
+TRAV=travessa
+TRVS=travessia
+VA=viela
+VDT=viaduto
+VP=via de pedestre
+VTC=via de trânsito coletivo (?) (informais/favelas)
+```
