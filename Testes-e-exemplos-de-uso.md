@@ -95,6 +95,7 @@ CREATE VIEW br_pr_patobranco.v_quadra AS
 
 -- lix contem br_pr_patobranco.v_endereco
 select optim.vianame_insert(x,4) FROM (select distinct logradouro as x from lix order by 1) t; -- ok
+select optim.vianame_insert(x,6) FROM (select distinct concat(cdidecat, ' ', nmidepre, ' ', nmidelog)  as x from lix_poa order by 1) t;
 -- SELECT DISTINCT jtags->>'name' AS x FROM osm_road WHERE jurisdiction_osm_id=297599 AND jtags?'name';
 -- SELECT tstore.upsert_normalize('Perimetral',1,null,true,null,false,true,1) as is_ok;
 select optim.vianame_insert(x,3) FROM (SELECT DISTINCT jtags->>'name' AS x FROM osm_road WHERE jurisdiction_osm_id=297599 AND jtags?'name') t;
