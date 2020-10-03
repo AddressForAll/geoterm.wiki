@@ -158,6 +158,18 @@ create view tstore.vw_ns2term_pair_metaphone AS
 -- copy (select * from tstore.vw_ns2term_pair_metaphone) to '/tmp/nomesMetaphone.csv' CSV HEADER;
 ```
 
+Depois dos relatórios de COPY analisados, por exemplo 
+* [nomesMetaphone-PatoBranco](https://docs.google.com/spreadsheets/d/1hdK_3DH-fuq888iAu2CVtub2IMBZJFBOkB-ob2vCvXU/)
+* [nomesAcentuados-PatoBranco](https://docs.google.com/spreadsheets/d/1jxlR0hBPiEwxkGYoULQjTwQasXpOId62Mndo3FhyBTU/)
+
+```
+id	canonic					
+2564	1964	UPDATE tstore.term SET is_canonic=false, fk_canonic=1964 WHERE id=2564;	UPDATE tstore.term SET is_canonic=true WHERE id=1964;			
+2573	1973	UPDATE tstore.term SET is_canonic=false, fk_canonic=1973 WHERE id=2573;	UPDATE tstore.term SET is_canonic=true WHERE id=1973;			
+...
+```
+- - - - 
+
 Quando dois itens possuem acento, por exemplo o resíduo da consulta `tstore.vw_ns2term_pair_accent`:
 
 id1  | canonic1 | is_not_accented1 |          term1          |          term2          |  id2  | canonic2
