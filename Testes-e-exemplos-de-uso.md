@@ -239,3 +239,4 @@ Insert de termo não pode permitir null, '', '-', números puros. `!~ '^[\d_\-\.
 
 * segmentos de via com interseção sobre buffer alheio (de ~2m sobre elemento contínuo de mesmo código de logradouro) resultando em segmento maior que 50%.
 * quando supostamente mesma via, indicar que são sinônimos... 
+* fazer estatística de km com mesmo nome de via, OSM vs Prefeitura
