@@ -147,6 +147,8 @@ create view tstore.vw_ns2term_pair_metaphone AS
         t1.term term1, t2.term term2, t2.id id2, t2.fk_canonic canonic2, t2.fk_source[1] src2, length(t1.kx_metaphone)
  from tstore.term t1, tstore.term t2
  where t1.fk_ns=2 AND t2.fk_ns=2
+      AND t1.term !~ '^[\d_\-\.,: ]+$'
+      AND t2.term !~ '^[\d_\-\.,: ]+$'
       AND t1.id>t2.id -- so t1.term!=t2.term
       AND t1.fk_canonic is null and t2.fk_canonic is null
       AND t1.kx_metaphone=t2.kx_metaphone
@@ -210,3 +212,25 @@ VDT=viaduto
 VP=via de pedestre
 VTC=via de trânsito coletivo (?) (informais/favelas)
 ```
+
+## Correções
+
+Insert de termo não pode permitir null, '', '-', números puros.
+
+* eng. josé ângelo bettega cassol       | eng jose angelo bettega cassol
+* josé vieiro                           | jose viero
+* golda meier                           | golda meir
+* luiz luz                              | luis luz
+* ney remedi                            | nei remedi
+* souza mello                           | souza melo
+* urussunga                             | urussanga
+* upamaroty                             | upamaroti
+* dário damiane                         | dario damiani
+* atilio bettio                         | attilio bettio
+* cleveland                             | clevelândia
+* indianópolis                          | indianapolis
+* jaime telles                          | jaime teles
+* jaime telles                          | jayme telles
+* jayme telles                          | jaime teles
+* josé balis                            | jose bahlis
+* pierre bordieu                        | pierre bourdieu
