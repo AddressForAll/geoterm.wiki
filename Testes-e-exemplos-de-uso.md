@@ -215,7 +215,7 @@ VTC=via de trânsito coletivo (?) (informais/favelas)
 
 ## Correções
 
-Insert de termo não pode permitir null, '', '-', números puros.
+Insert de termo não pode permitir null, '', '-', números puros. `!~ '^[\d_\-\.,: ]+$'`
 
 * eng. josé ângelo bettega cassol       | eng jose angelo bettega cassol
 * josé vieiro                           | jose viero
