@@ -234,3 +234,8 @@ Insert de termo não pode permitir null, '', '-', números puros. `!~ '^[\d_\-\.
 * jayme telles                          | jaime teles
 * josé balis                            | jose bahlis
 * pierre bordieu                        | pierre bourdieu
+
+## Conferindo espacialmente
+
+* segmentos de via com interseção sobre buffer alheio (de ~2m sobre elemento contínuo de mesmo código de logradouro) resultando em segmento maior que 50%.
+* quando supostamente mesma via, indicar que são sinônimos... 
