@@ -224,19 +224,29 @@ VDT=viaduto
 VP=via de pedestre
 VTC=via de trânsito coletivo (?) (informais/favelas)
 ```
-Procedimento em SQL gerado a partir da planilha:
+Procedimento em SQL gerado a partir da planilha, com acréscimo de WHERE para evitar UPDATE (! pendente inclusão de parâmetro para isso no upsert). 
 ```sql
 -- abrev extend (SQL_extend;SQL_abrev;SQL_abrev_ponto)
 
 -- BC	beco
 SELECT tstore.upsert_normalize('beco',1,null,true,null,false,true,6) WHERE tlib.n2c_check_normalize('beco',1) IS NULL;
-SELECT tstore.upsert_normalize('BC',4,null,true,null,false,true,6) WHERE tlib.n2c_check_normalize('BC',4) IS NULL;
-SELECT tstore.upsert_normalize('BC'||'.',4,null,true,null,false,true,6) WHERE tlib.n2c_check_normalize('BC'||'.',4) IS NULL;
+SELECT tstore.upsert_normalize('BC',4,null,false,tlib.n2c_check_normalize('beco',1),false,true,6) 
+ WHERE tlib.n2c_check_normalize('beco',1) IS NOT NULL AND tlib.n2c_check_normalize('BC',4) IS NULL;
+SELECT tstore.upsert_normalize('BC'||'.',4,null,false,tlib.n2c_check_normalize('beco',1),false,true,6)
+ WHERE tlib.n2c_check_normalize('beco',1) IS NOT NULL AND tlib.n2c_check_normalize('BC'||'.',4) IS NULL;
 -- BV	boulevard
 SELECT tstore.upsert_normalize('boulevard',1,null,true,null,false,true,6) WHERE tlib.n2c_check_normalize('boulevard',1) IS NULL;
-SELECT tstore.upsert_normalize('BV',4,null,true,null,false,true,6) WHERE tlib.n2c_check_normalize('BV',4) IS NULL;
-SELECT tstore.upsert_normalize('BV'||'.',4,null,true,null,false,true,6) WHERE tlib.n2c_check_normalize('BV'||'.',4) IS NULL;
+SELECT tstore.upsert_normalize('BV',4,null,false,tlib.n2c_check_normalize('boulevard',1),false,true,6)
+ WHERE tlib.n2c_check_normalize('boulevard',1) IS NOT NULL AND tlib.n2c_check_normalize('BV',4) IS NULL;
+SELECT tstore.upsert_normalize('BV'||'.',4,null,false,tlib.n2c_check_normalize('boulevard',1),false,true,6)
+ WHERE tlib.n2c_check_normalize('boulevard',1) IS NOT NULL AND tlib.n2c_check_normalize('BV'||'.',4) IS NULL;
+
+SELECT tstore.upsert_normalize('BLV',4,null,false,tlib.n2c_check_normalize('boulevard',1),false,true,1) -- source AddressForAll
+ WHERE tlib.n2c_check_normalize('boulevard',1) IS NOT NULL AND tlib.n2c_check_normalize('BV',4) IS NULL;
+SELECT tstore.upsert_normalize('BLV'||'.',4,null,false,tlib.n2c_check_normalize('boulevard',1),false,true,1)
+ WHERE tlib.n2c_check_normalize('boulevard',1) IS NOT NULL AND tlib.n2c_check_normalize('BV'||'.',4) IS NULL;
 ```
+
 ## Correções
 
 Insert de termo não pode permitir null, '', '-', números puros. `!~ '^[\d_\-\.,: ]+$'`
